@@ -35,6 +35,28 @@ Cloud-specific implementations belong in their respective cloud provider package
 that provider's authentication stack and Airflow Connections without adding cloud SDK dependencies
 to ``apache-airflow-providers-cncf-oras``.
 
+For example, the Microsoft Azure provider ships
+``airflow.providers.microsoft.azure.credentials.oras.AzureContainerRegistryCredentialProvider``
+for passwordless Azure Container Registry authentication using Microsoft Entra Workload ID or an
+Airflow Azure Connection:
+
+.. code-block:: bash
+
+    export AIRFLOW__DAG_PROCESSOR__DAG_BUNDLE_CONFIG_LIST='[
+      {
+        "name": "published-dags",
+        "classpath": "airflow.providers.cncf.oras.bundles.oras.OrasDagBundle",
+        "kwargs": {
+          "repository": "example.azurecr.io/airflow/dags",
+          "tracking_ref": "production",
+          "credential_provider": {
+            "classpath": "airflow.providers.microsoft.azure.credentials.oras.AzureContainerRegistryCredentialProvider",
+            "kwargs": {"client_id": "00000000-0000-0000-0000-000000000000"}
+          }
+        }
+      }
+    ]'
+
 Custom providers
 ----------------
 
