@@ -7041,6 +7041,9 @@ dependencies = [
 amazon = [
     { name = "apache-airflow-providers-amazon" },
 ]
+cncf-oras = [
+    { name = "apache-airflow-providers-cncf-oras" },
+]
 common-messaging = [
     { name = "apache-airflow-providers-common-messaging" },
 ]
@@ -7065,6 +7068,7 @@ dev = [
     { name = "apache-airflow" },
     { name = "apache-airflow-devel-common" },
     { name = "apache-airflow-providers-amazon" },
+    { name = "apache-airflow-providers-cncf-oras" },
     { name = "apache-airflow-providers-common-compat" },
     { name = "apache-airflow-providers-common-messaging" },
     { name = "apache-airflow-providers-duckdb" },
@@ -7086,6 +7090,7 @@ requires-dist = [
     { name = "aiohttp", specifier = ">=3.14.0" },
     { name = "apache-airflow", editable = "." },
     { name = "apache-airflow-providers-amazon", marker = "extra == 'amazon'", editable = "providers/amazon" },
+    { name = "apache-airflow-providers-cncf-oras", marker = "extra == 'cncf-oras'", editable = "providers/cncf/oras" },
     { name = "apache-airflow-providers-common-compat", editable = "providers/common/compat" },
     { name = "apache-airflow-providers-common-messaging", marker = "extra == 'common-messaging'", editable = "providers/common/messaging" },
     { name = "apache-airflow-providers-duckdb", marker = "extra == 'duckdb'", editable = "providers/duckdb" },
@@ -7123,13 +7128,14 @@ requires-dist = [
     { name = "msgraphfs", specifier = ">=0.3.0" },
     { name = "msrestazure", specifier = ">=0.6.4.post1" },
 ]
-provides-extras = ["amazon", "oracle", "sftp", "common-messaging", "google", "openlineage", "duckdb"]
+provides-extras = ["amazon", "oracle", "sftp", "common-messaging", "google", "openlineage", "duckdb", "cncf-oras"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "apache-airflow", editable = "." },
     { name = "apache-airflow-devel-common", editable = "devel-common" },
     { name = "apache-airflow-providers-amazon", editable = "providers/amazon" },
+    { name = "apache-airflow-providers-cncf-oras", editable = "providers/cncf/oras" },
     { name = "apache-airflow-providers-common-compat", editable = "providers/common/compat" },
     { name = "apache-airflow-providers-common-messaging", editable = "providers/common/messaging" },
     { name = "apache-airflow-providers-duckdb", editable = "providers/duckdb" },

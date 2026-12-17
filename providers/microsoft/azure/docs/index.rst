@@ -161,6 +161,7 @@ You can install such cross-provider dependencies when installing from PyPI. For 
 Dependent package                                                                                                         Extra
 ========================================================================================================================  ====================
 `apache-airflow-providers-amazon <https://airflow.apache.org/docs/apache-airflow-providers-amazon>`_                      ``amazon``
+`apache-airflow-providers-cncf-oras <https://airflow.apache.org/docs/apache-airflow-providers-cncf-oras>`_                ``cncf.oras``
 `apache-airflow-providers-common-messaging <https://airflow.apache.org/docs/apache-airflow-providers-common-messaging>`_  ``common.messaging``
 `apache-airflow-providers-duckdb <https://airflow.apache.org/docs/apache-airflow-providers-duckdb>`_                      ``duckdb``
 `apache-airflow-providers-google <https://airflow.apache.org/docs/apache-airflow-providers-google>`_                      ``google``
@@ -190,6 +191,7 @@ Extra                 Dependencies
 ``google``            ``apache-airflow-providers-google``
 ``openlineage``       ``apache-airflow-providers-openlineage>=2.3.0``
 ``duckdb``            ``apache-airflow-providers-duckdb>=0.1.0``
+``cncf.oras``         ``apache-airflow-providers-cncf-oras``
 ====================  ====================================================
 
 Downloading official packages

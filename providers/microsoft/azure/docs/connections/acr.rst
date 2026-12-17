@@ -83,5 +83,16 @@ For example:
 
 .. _DefaultAzureCredential: https://docs.microsoft.com/en-us/python/api/overview/azure/identity-readme?view=azure-python#defaultazurecredential
 
+ORAS Dag Bundle authentication
+------------------------------
+
+To authenticate the ``cncf.oras`` provider (``OrasHook`` and ``OrasDagBundle``) against Azure
+Container Registry using Microsoft Entra ID without storing a registry password, configure
+:class:`~airflow.providers.microsoft.azure.credentials.oras.AzureContainerRegistryCredentialProvider`.
+It exchanges a Microsoft Entra access token (from ``DefaultAzureCredential`` or an Airflow Azure
+Connection via ``azure_conn_id``) at the registry's ``/oauth2/exchange`` endpoint for an ACR
+refresh token, caches it until shortly before expiry, and returns it to ORAS as an identity token.
+
 .. spelling:word-list::
     Entra
+    ORAS
