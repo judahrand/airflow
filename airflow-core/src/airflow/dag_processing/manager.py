@@ -1429,10 +1429,6 @@ class DagFileProcessorManager(LoggingMixin):
                 # TODO: AIP-66 handle errors in the case of incomplete cloning? And test this.
                 #  What if the cloning/refreshing took too long(longer than the dag processor timeout)
                 if not bundle.is_initialized:
-                    if bundle.refresh_changes_source and bundle.name in active_bundles:
-                        # Defer initialization while a parser is reading the shared working tree.
-                        self._bundles_waiting_for_refresh.add(bundle.name)
-                        continue
                     self._invalidate_bundle_parse_source(bundle.name)
                     try:
                         bundle.initialize()
@@ -1708,8 +1704,10 @@ class DagFileProcessorManager(LoggingMixin):
             self._record_files_awaiting_source()
         if not removed_names and not bundle_instances:
             return deactivated
-        path_changed_names = {
-            name for name in updated_names if bundle_instances[name].path != loaded_bundles[name].path
+        moved_paths = {
+            name: bundle_instances[name].path
+            for name in updated_names
+            if bundle_instances[name].path != loaded_bundles[name].path
         }
         loaded_bundles.update(bundle_instances)
         self._dag_bundles = [loaded_bundles[name] for name in sorted(bundle_names & loaded_bundles.keys())]
@@ -1721,18 +1719,8 @@ class DagFileProcessorManager(LoggingMixin):
             self._bundles_needing_refresh.discard(name)
             self._bundle_failed_sources.pop(name, None)
             self._bundle_refresh_retry_at.pop(name, None)
-        if path_changed_names:
-            for file in list(self._file_queue):
-                if file.bundle_name in path_changed_names:
-                    self._file_queue.pop(file, None)
-            for file in list(self._files_awaiting_source):
-                if file.bundle_name in path_changed_names:
-                    self._files_awaiting_source.pop(file, None)
-            for file in list(self._priority_files):
-                if file.bundle_name in path_changed_names:
-                    self._priority_files.discard(file)
-            stats.gauge("dag_processing.file_path_queue_size", len(self._file_queue))
-            self._record_files_awaiting_source()
+        if moved_paths:
+            self._move_queued_files(moved_paths)
         for name in removed_names:
             self._bundle_importer_registries.pop(name, None)
             self._bundle_versions.pop(name, None)
@@ -1750,6 +1738,23 @@ class DagFileProcessorManager(LoggingMixin):
             sorted(removed_names),
         )
         return deactivated or (not self.bundle_names_to_parse and bool(removed_names))
+
+    def _move_queued_files(self, moved_paths: dict[str, Path]) -> None:
+        """Point queued live-source files of updated bundles at their new bundle path."""
+
+        # DagFileInfo equality ignores bundle_path, so the files listed by the next refresh do not
+        # replace these entries. Files pinned to a bundle version keep the checkout they were prepared in.
+        def move(file: DagFileInfo) -> DagFileInfo:
+            if file.bundle_version is None and (path := moved_paths.get(file.bundle_name)) is not None:
+                return replace(file, bundle_path=path)
+            return file
+
+        self._file_queue = OrderedDict((move(file), None) for file in self._file_queue)
+        self._files_awaiting_source = {move(file): None for file in self._files_awaiting_source}
+        self._priority_files = {move(file) for file in self._priority_files}
+        self._callback_to_execute = defaultdict(
+            list, {move(file): requests for file, requests in self._callback_to_execute.items()}
+        )
 
     def _find_files_in_bundle(self, bundle: BaseDagBundle) -> DagBundleDiscoveryResult:
         """

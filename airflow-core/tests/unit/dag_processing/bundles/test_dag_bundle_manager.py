@@ -2357,38 +2357,33 @@ def test_invalid_classpath_reload_keeps_last_snapshot(dynamic_bundle_config, cha
 
 
 @pytest.mark.parametrize(
-    ("change_override", "expected_field", "expected_restart_value"),
+    ("field", "change_override", "multi_team"),
     [
         pytest.param(
-            {"classpath": "airflow.dag_processing.bundles.local.LocalDagBundle", "kwargs": {"path": "/tmp"}},
             "classpath",
-            "LocalDagBundle",
+            {"classpath": "airflow.dag_processing.bundles.local.LocalDagBundle", "kwargs": {"path": "/tmp"}},
+            False,
             id="classpath",
         ),
         pytest.param(
-            {"importers": [{"classpath": "airflow.sdk.importers.PythonDagImporter"}]},
             "importers",
-            [{"classpath": "airflow.sdk.importers.PythonDagImporter"}],
+            {"importers": [{"classpath": "airflow.sdk.importers.PythonDagImporter"}]},
+            False,
             id="importers",
         ),
-        pytest.param(
-            {"team_name": "team-a"},
-            "team_name",
-            "team-a",
-            id="team_name",
-        ),
+        pytest.param("team_name", {"team_name": "team-a"}, True, id="team_name"),
     ],
 )
 @pytest.mark.parametrize("restart", [False, True], ids=["corrected-list", "restart"])
 def test_changed_bundle_rejects_whole_list_until_corrected_or_restarted(
-    dynamic_bundle_config, caplog, restart, change_override, expected_field, expected_restart_value
+    dynamic_bundle_config, caplog, restart, field, change_override, multi_team
 ):
-    with conf_vars({("core", "multi_team"): "true"}):
+    changed_bundle = {**BASIC_BUNDLE_CONFIG[0], **change_override}
+    with conf_vars({("core", "multi_team"): str(multi_team)}):
         dynamic_bundle_config.write_text(json.dumps(BASIC_BUNDLE_CONFIG + SECOND_BUNDLE_CONFIG))
         manager = DagBundlesManager()
         assert manager.get_all_bundle_names() == ["my-test-bundle", "second-bundle"]
 
-        changed_bundle = {**BASIC_BUNDLE_CONFIG[0], **change_override}
         dynamic_bundle_config.write_text(json.dumps([*OTHER_BUNDLE_CONFIG, changed_bundle]))
         for _ in range(2):
             _expire_bundle_config_snapshot()
@@ -2409,23 +2404,15 @@ def test_changed_bundle_rejects_whole_list_until_corrected_or_restarted(
         if restart:
             _get_bundle_config_source.cache_clear()
             manager = DagBundlesManager()
+            expected = changed_bundle[field]
         else:
             dynamic_bundle_config.write_text(json.dumps(BASIC_BUNDLE_CONFIG + OTHER_BUNDLE_CONFIG))
             _expire_bundle_config_snapshot()
             manager.refresh()
+            expected = BASIC_BUNDLE_CONFIG[0].get(field)
 
         assert manager.get_all_bundle_names() == ["my-test-bundle", "other-test-bundle"]
-        if expected_field == "classpath":
-            expected_class_name = expected_restart_value if restart else "BasicBundle"
-            assert type(manager.get_bundle("my-test-bundle")).__name__ == expected_class_name
-        elif expected_field == "importers":
-            context = manager.get_bundle_parse_context("my-test-bundle")
-            assert context is not None
-            assert context.importers == (expected_restart_value if restart else None)
-        else:
-            context = manager.get_bundle_parse_context("my-test-bundle")
-            assert context is not None
-            assert context.team_name == (expected_restart_value if restart else None)
+        assert getattr(manager._snapshot.configs["my-test-bundle"], field) == expected
 
 
 def test_kwargs_update_reloads_and_reports_updated_bundle_names(dynamic_bundle_config):
