@@ -2441,7 +2441,7 @@ def test_kwargs_update_reloads_and_reports_updated_bundle_names(dynamic_bundle_c
     refreshed.refresh()
 
     assert refreshed.get_all_bundle_names() == ["my-test-bundle", "second-bundle"]
-    assert refreshed.get_updated_bundle_names(previous) == frozenset({"my-test-bundle"})
+    assert refreshed._get_updated_bundle_names(previous) == frozenset({"my-test-bundle"})
     assert refreshed.get_bundle("my-test-bundle").refresh_interval == 42
     assert refreshed.get_bundle("second-bundle").refresh_interval == 1
 
@@ -2449,7 +2449,7 @@ def test_kwargs_update_reloads_and_reports_updated_bundle_names(dynamic_bundle_c
     _expire_bundle_config_snapshot()
     next_refreshed = copy(refreshed)
     next_refreshed.refresh()
-    assert next_refreshed.get_updated_bundle_names(refreshed) == frozenset()
+    assert next_refreshed._get_updated_bundle_names(refreshed) == frozenset()
 
 
 @mock.patch("airflow.dag_processing.bundles.manager.time.monotonic", autospec=True)

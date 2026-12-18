@@ -576,7 +576,7 @@ class TestDagFileProcessorManager:
         previous.name = updated.name = "updated"
         bundles = mock_manager.return_value
         bundles.get_all_bundle_names.return_value = ["updated"]
-        bundles.get_updated_bundle_names.return_value = frozenset({"updated"})
+        bundles._get_updated_bundle_names.return_value = frozenset({"updated"})
         bundles.get_bundle.return_value = updated
 
         processor = DagFileProcessorManager(max_runs=1)
@@ -628,7 +628,7 @@ class TestDagFileProcessorManager:
         previous.name = updated.name = "updated"
         bundles = mock_manager.return_value
         bundles.get_all_bundle_names.return_value = ["updated"]
-        bundles.get_updated_bundle_names.side_effect = [frozenset({"updated"}), frozenset()]
+        bundles._get_updated_bundle_names.side_effect = [frozenset({"updated"}), frozenset()]
         bundles.get_bundle.side_effect = [RuntimeError("temporarily unavailable"), updated]
 
         processor = DagFileProcessorManager(max_runs=1)
