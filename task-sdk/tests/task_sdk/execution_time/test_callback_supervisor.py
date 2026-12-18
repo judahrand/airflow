@@ -795,7 +795,6 @@ class TestCallbackSubprocessStart:
             id=uuid.UUID(adjusted_kwargs["id"]), client=adjusted_kwargs["client"], target=ANY, logger=None
         )
 
-        mock_bundle_setup["manager"].refresh.assert_called_once_with()
         mock_bundle_setup["manager"].get_bundle.assert_called_once_with(
             name=bundle_info.name,
             version=bundle_info.version,

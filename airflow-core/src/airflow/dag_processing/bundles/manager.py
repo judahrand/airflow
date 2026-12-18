@@ -1230,7 +1230,7 @@ class DagBundlesManager(LoggingMixin):
             return
         self._set_config(snapshot)
 
-    def _get_updated_bundle_names(self, previous: DagBundlesManager) -> frozenset[str]:
+    def get_updated_bundle_names(self, previous: DagBundlesManager) -> frozenset[str]:
         """Return bundle names present in both managers whose kwargs changed."""
         return _find_updated_bundle_names(previous._snapshot, self._snapshot)
 

@@ -1665,7 +1665,7 @@ class DagFileProcessorManager(LoggingMixin):
         removed_names = loaded_bundles.keys() - bundle_names
         added_names = bundle_names - loaded_bundles.keys()
         updated_candidates = (
-            set(dag_bundle_manager._get_updated_bundle_names(self._dag_bundle_manager))
+            set(dag_bundle_manager.get_updated_bundle_names(self._dag_bundle_manager))
             | self._bundles_pending_update
         ) & (loaded_bundles.keys() & bundle_names)
         bundle_instances: dict[str, BaseDagBundle] = {}
