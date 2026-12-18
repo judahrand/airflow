@@ -557,6 +557,116 @@ class TestDagFileProcessorManager:
             mock.call(deactivate_missing=True, bundle_instances={"added": added}),
         ]
 
+    @pytest.mark.parametrize("path_changed", [False, True], ids=["same-path", "changed-path"])
+    @mock.patch(
+        "airflow.dag_processing.manager._get_bundle_config_source",
+        autospec=True,
+        return_value=mock.Mock(spec=_ReloadingBundleConfigSource, lifecycle_class=_ReloadingBundleLifecycle),
+    )
+    @mock.patch("airflow.dag_processing.manager.DagBundlesManager", autospec=True)
+    def test_reconcile_replaces_updated_bundle_and_purges_stale_paths(
+        self, mock_manager, mock_source, tmp_path, path_changed
+    ):
+        old_path = tmp_path / "v1"
+        new_path = tmp_path / ("v2" if path_changed else "v1")
+        old_path.mkdir(exist_ok=True)
+        new_path.mkdir(exist_ok=True)
+        previous = _make_bundle(old_path)
+        updated = _make_bundle(new_path)
+        previous.name = updated.name = "updated"
+        bundles = mock_manager.return_value
+        bundles.get_all_bundle_names.return_value = ["updated"]
+        bundles.get_updated_bundle_names.return_value = frozenset({"updated"})
+        bundles.get_bundle.return_value = updated
+
+        processor = DagFileProcessorManager(max_runs=1)
+        processor._dag_bundles = [previous]
+        processor._bundle_versions["updated"] = "v1"
+        processor._bundle_parse_sources["updated"] = DagParseSource(bundle_version="v1")
+        processor._bundles_needing_refresh.add("updated")
+        processor._bundle_failed_sources["updated"] = frozenset({"broken.py"})
+        processor._bundle_refresh_retry_at["updated"] = float("inf")
+        queued_file = DagFileInfo(bundle_name="updated", bundle_path=old_path, rel_path=Path("dag.py"))
+        processor._file_queue[queued_file] = None
+        processor._files_awaiting_source[queued_file] = None
+        processor._priority_files.add(queued_file)
+        known_files = {"updated": {queued_file}}
+
+        processor._reconcile_bundles(known_files=known_files)
+
+        assert processor._dag_bundles == [updated]
+        assert processor._force_refresh_bundles == {"updated"}
+        assert "updated" not in processor._bundle_versions
+        assert "updated" not in processor._bundle_parse_sources
+        assert "updated" not in processor._bundles_needing_refresh
+        assert "updated" not in processor._bundle_failed_sources
+        assert "updated" not in processor._bundle_refresh_retry_at
+        assert known_files == {"updated": {queued_file}}
+        bundles.sync_bundles_to_db.assert_called_once_with(
+            deactivate_missing=True, bundle_instances={"updated": updated}
+        )
+        if path_changed:
+            assert queued_file not in processor._file_queue
+            assert queued_file not in processor._files_awaiting_source
+            assert queued_file not in processor._priority_files
+        else:
+            assert queued_file in processor._file_queue
+            assert queued_file in processor._files_awaiting_source
+            assert queued_file in processor._priority_files
+
+    @mock.patch(
+        "airflow.dag_processing.manager._get_bundle_config_source",
+        autospec=True,
+        return_value=mock.Mock(spec=_ReloadingBundleConfigSource, lifecycle_class=_ReloadingBundleLifecycle),
+    )
+    @mock.patch("airflow.dag_processing.manager.DagBundlesManager", autospec=True)
+    def test_reconcile_retries_failed_update_construction_while_keeping_previous_bundle(
+        self, mock_manager, mock_source, tmp_path
+    ):
+        previous = _make_bundle(tmp_path)
+        updated = _make_bundle(tmp_path)
+        previous.name = updated.name = "updated"
+        bundles = mock_manager.return_value
+        bundles.get_all_bundle_names.return_value = ["updated"]
+        bundles.get_updated_bundle_names.side_effect = [frozenset({"updated"}), frozenset()]
+        bundles.get_bundle.side_effect = [RuntimeError("temporarily unavailable"), updated]
+
+        processor = DagFileProcessorManager(max_runs=1)
+        processor._dag_bundles = [previous]
+
+        processor._reconcile_bundles(known_files={})
+        assert processor._dag_bundles == [previous]
+        assert processor._bundles_pending_update == {"updated"}
+
+        processor._reconcile_bundles(known_files={})
+        assert processor._dag_bundles == [updated]
+        assert processor._bundles_pending_update == set()
+        assert bundles.sync_bundles_to_db.call_args_list == [
+            mock.call(deactivate_missing=True, bundle_instances={}),
+            mock.call(deactivate_missing=True, bundle_instances={"updated": updated}),
+        ]
+
+    @mock.patch.object(DagFileProcessorManager, "get_bundle_state", autospec=True, return_value=None)
+    def test_refresh_dag_bundles_defers_initialization_while_parse_is_active(self, _mock_state, tmp_path):
+        bundle = _make_bundle(tmp_path)
+        bundle.name = "updated"
+        bundle.is_initialized = False
+        bundle.refresh_changes_source = True
+
+        manager = DagFileProcessorManager(max_runs=1)
+        manager._dag_bundles = [bundle]
+        manager._force_refresh_bundles.add("updated")
+        active_file = DagFileInfo(bundle_name="updated", bundle_path=tmp_path, rel_path=Path("dag.py"))
+        manager._processors[active_file] = mock.create_autospec(DagFileProcessorProcess, instance=True)
+
+        manager._refresh_dag_bundles(known_files={})
+        bundle.initialize.assert_not_called()
+        assert "updated" in manager._bundles_waiting_for_refresh
+
+        manager._processors.clear()
+        manager._refresh_dag_bundles(known_files={})
+        bundle.initialize.assert_called_once_with()
+
     @mock.patch(
         "airflow.dag_processing.manager._get_bundle_config_source",
         autospec=True,

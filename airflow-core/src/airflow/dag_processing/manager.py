@@ -409,6 +409,8 @@ class DagFileProcessorManager(LoggingMixin):
     """Last time we checked if any bundles are ready to be refreshed; the first check is due at once."""
     _force_refresh_bundles: set[str] = attrs.field(factory=set, init=False)
     """List of bundles that need to be force refreshed in the next loop"""
+    _bundles_pending_update: set[str] = attrs.field(factory=set, init=False)
+    """Bundles whose kwargs changed but whose updated instance could not be constructed yet."""
 
     _file_parsing_sort_mode: str = attrs.field(
         factory=_config_get_factory("dag_processor", "file_parsing_sort_mode")
@@ -1427,6 +1429,10 @@ class DagFileProcessorManager(LoggingMixin):
                 # TODO: AIP-66 handle errors in the case of incomplete cloning? And test this.
                 #  What if the cloning/refreshing took too long(longer than the dag processor timeout)
                 if not bundle.is_initialized:
+                    if bundle.refresh_changes_source and bundle.name in active_bundles:
+                        # Defer initialization while a parser is reading the shared working tree.
+                        self._bundles_waiting_for_refresh.add(bundle.name)
+                        continue
                     self._invalidate_bundle_parse_source(bundle.name)
                     try:
                         bundle.initialize()
@@ -1657,12 +1663,21 @@ class DagFileProcessorManager(LoggingMixin):
             else configured_names
         )
         removed_names = loaded_bundles.keys() - bundle_names
+        added_names = bundle_names - loaded_bundles.keys()
+        updated_candidates = (
+            set(dag_bundle_manager.get_updated_bundle_names(self._dag_bundle_manager))
+            | self._bundles_pending_update
+        ) & (loaded_bundles.keys() & bundle_names)
         bundle_instances: dict[str, BaseDagBundle] = {}
-        for name in sorted(bundle_names - loaded_bundles.keys()):
+        failed_updates: set[str] = set()
+        for name in sorted(added_names | updated_candidates):
             try:
                 bundle_instances[name] = dag_bundle_manager.get_bundle(name)
             except Exception:
                 self.log.exception("Could not create Dag bundle %s; will retry", name)
+                if name in updated_candidates:
+                    failed_updates.add(name)
+        updated_names = updated_candidates - failed_updates
 
         try:
             # Other processors can overwrite active state even when our configuration is unchanged.
@@ -1675,6 +1690,9 @@ class DagFileProcessorManager(LoggingMixin):
             return False
 
         self._dag_bundle_manager = dag_bundle_manager
+        self._bundles_pending_update = (
+            self._bundles_pending_update - removed_names - updated_names
+        ) | failed_updates
         purged_callbacks = [
             file
             for file in self._callback_to_execute
@@ -1690,10 +1708,31 @@ class DagFileProcessorManager(LoggingMixin):
             self._record_files_awaiting_source()
         if not removed_names and not bundle_instances:
             return deactivated
+        path_changed_names = {
+            name for name in updated_names if bundle_instances[name].path != loaded_bundles[name].path
+        }
         loaded_bundles.update(bundle_instances)
         self._dag_bundles = [loaded_bundles[name] for name in sorted(bundle_names & loaded_bundles.keys())]
         self._force_refresh_bundles.update(bundle_instances)
         self._bundle_name_to_team_name.clear()
+        for name in updated_names:
+            self._bundle_versions.pop(name, None)
+            self._invalidate_bundle_parse_source(name)
+            self._bundles_needing_refresh.discard(name)
+            self._bundle_failed_sources.pop(name, None)
+            self._bundle_refresh_retry_at.pop(name, None)
+        if path_changed_names:
+            for file in list(self._file_queue):
+                if file.bundle_name in path_changed_names:
+                    self._file_queue.pop(file, None)
+            for file in list(self._files_awaiting_source):
+                if file.bundle_name in path_changed_names:
+                    self._files_awaiting_source.pop(file, None)
+            for file in list(self._priority_files):
+                if file.bundle_name in path_changed_names:
+                    self._priority_files.discard(file)
+            stats.gauge("dag_processing.file_path_queue_size", len(self._file_queue))
+            self._record_files_awaiting_source()
         for name in removed_names:
             self._bundle_importer_registries.pop(name, None)
             self._bundle_versions.pop(name, None)
@@ -1705,7 +1744,10 @@ class DagFileProcessorManager(LoggingMixin):
         if removed_names:
             self.handle_removed_files(known_files=known_files)
         self.log.info(
-            "Reconciled Dag bundles: added=%s, removed=%s", sorted(bundle_instances), sorted(removed_names)
+            "Reconciled Dag bundles: added=%s, updated=%s, removed=%s",
+            sorted(bundle_instances.keys() - updated_names),
+            sorted(updated_names),
+            sorted(removed_names),
         )
         return deactivated or (not self.bundle_names_to_parse and bool(removed_names))
 
