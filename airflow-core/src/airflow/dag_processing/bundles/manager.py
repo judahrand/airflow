@@ -721,8 +721,6 @@ def _insert_bundles_if_missing(names: list[str], *, session: Session) -> None:
 class DagBundlesManager(LoggingMixin):
     """Manager for DAG bundles."""
 
-    _snapshot: _BundleConfigSnapshot
-
     def __init__(
         self,
         *args,
@@ -735,6 +733,7 @@ class DagBundlesManager(LoggingMixin):
         self._bundle_context = bundle_context or (lambda _: nullcontext())
         self._bundle_config: dict[str, _InternalBundleConfig] = {}
         self._pending_template_updates: dict[str, BaseDagBundle | None] = {}
+        self._snapshot = _BundleConfigSnapshot(configs={}, names=frozenset(), team_names={})
         self.parse_config()
 
     def parse_config(self) -> None:
@@ -753,7 +752,7 @@ class DagBundlesManager(LoggingMixin):
             for name, config in snapshot.configs.items()
             if self._bundle_names is None or name in self._bundle_names
         }
-        previous = self._snapshot.configs if hasattr(self, "_snapshot") else {}
+        previous = self._snapshot.configs
         if self._bundle_config.keys() != selected.keys() or any(
             previous.get(name) != config for name, config in selected.items()
         ):
