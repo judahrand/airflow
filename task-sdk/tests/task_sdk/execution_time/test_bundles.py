@@ -80,6 +80,7 @@ def test_initialize_ti_bundle_resolves_initializes_and_verifies(tmp_path: Path):
         result = initialize_ti_bundle(bundle_info)
 
     assert result is mock_bundle
+    mock_manager.return_value.refresh.assert_called_once_with()
     mock_manager.return_value.get_bundle.assert_called_once_with(
         name="my-bundle", version="v2", version_data={"k": "v"}
     )

@@ -89,7 +89,9 @@ def initialize_ti_bundle(bundle_info: BundleInfo) -> BaseDagBundle:
     task instance's bundle materialized on disk before use. Returns the
     initialized bundle so callers can read ``bundle.path``.
     """
-    bundle_instance = DagBundlesManager().get_bundle(
+    manager = DagBundlesManager()
+    manager.refresh()
+    bundle_instance = manager.get_bundle(
         name=bundle_info.name,
         version=bundle_info.version,
         version_data=bundle_info.version_data,

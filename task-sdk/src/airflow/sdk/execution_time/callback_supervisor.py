@@ -353,7 +353,9 @@ class CallbackSubprocess(WatchedSubprocess):
                 try:
                     from airflow.dag_processing.bundles.manager import DagBundlesManager
 
-                    bundle = DagBundlesManager().get_bundle(
+                    manager = DagBundlesManager()
+                    manager.refresh()
+                    bundle = manager.get_bundle(
                         name=bundle_info.name,
                         version=bundle_info.version,
                         version_data=bundle_info.version_data,
