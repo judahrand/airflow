@@ -82,6 +82,17 @@ next check. Because an updated bundle keeps the same name, it continues to share
 directory; avoid pointing ``kwargs`` such as ``repo_url`` at an unrelated repository without
 clearing storage or using a new bundle name.
 
+Dag processors see a ``kwargs`` update at different times, as they do during a rolling restart that
+changes a bundle definition. Until every processor has accepted the update, processors still using
+the previous ``kwargs`` keep parsing the bundle from the previous source (for example, the previous
+``tracking_ref``). Dags they parse can be stored with the previous bundle version, so Dag runs
+created in that window can run the previous code, and Dags whose structure differs between the two
+sources can gain additional Dag versions. The window usually lasts no longer than
+:ref:`config:dag_processor__bundle_refresh_check_interval` plus the time the source takes to
+publish the change to every host, but a processor whose reads keep failing keeps the previous
+``kwargs`` until a read succeeds or it restarts. To avoid the overlap, stop the affected Dag
+processors before publishing the change and start them again afterwards.
+
 The last accepted list is held only in memory. A restarted process accepts the current valid
 source as its initial configuration, including definitions rejected before restart. To change a
 bundle's ``classpath``, ``team_name``, or ``importers`` without renaming the bundle, stop the
