@@ -93,6 +93,14 @@ publish the change to every host, but a processor whose reads keep failing keeps
 ``kwargs`` until a read succeeds or it restarts. To avoid the overlap, stop the affected Dag
 processors before publishing the change and start them again afterwards.
 
+Workers and callbacks build a bundle from the ``kwargs`` in the list they read, including for Dag
+versions parsed before an update. For bundles that support versioning, the stored bundle version
+pins the source revision, so changing a ref such as ``tracking_ref`` does not affect them. Changing
+``kwargs`` that move the Dag files relative to the bundle root, such as ``subdir``, can leave the
+stored file paths of earlier Dag versions pointing at files that no longer exist, and tasks or
+callbacks of those versions, including running Dag runs and cleared tasks, can fail. Let those runs
+finish before such a change, or publish it under a new bundle name.
+
 The last accepted list is held only in memory. A restarted process accepts the current valid
 source as its initial configuration, including definitions rejected before restart. To change a
 bundle's ``classpath``, ``team_name``, or ``importers`` without renaming the bundle, stop the
